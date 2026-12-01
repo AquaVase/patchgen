@@ -4,7 +4,7 @@ A Gradle plugin for setting up an MCP workspace and developing binary patches ba
 
 ## Usage
 
-Requires Gradle 9.0 or newer (the wrapper uses 9.9.1) and JDK 21 to build patchgen. The game uses the configured `javaVersion` toolchain. The mcp-gradle dependency is pinned to commit `351a357fba` from JitPack.
+Build patchgen with JDK 21 and the bundled Gradle 9.9.1 wrapper. Compatibility is also verified with Gradle 8.14.4. The game uses the configured `javaVersion` toolchain. The mcp-gradle dependency is pinned to commit `8259959e18` (upstream version 1.5.0) from JitPack.
 
 In `settings.gradle`:
 
