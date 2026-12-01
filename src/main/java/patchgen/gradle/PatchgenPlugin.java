@@ -2,20 +2,18 @@ package patchgen.gradle;
 
 import java.io.File;
 import java.util.List;
-import net.minecraftforge.gradle.mcp.MCPPlugin;
-import net.minecraftforge.gradle.mcp.MCPExtension;
-import net.minecraftforge.gradle.patcher.PatcherPlugin;
-import net.minecraftforge.gradle.patcher.PatcherExtension;
-import net.minecraftforge.gradle.patcher.tasks.ReobfuscateJar;
-import net.minecraftforge.gradle.mcp.tasks.GenerateSRG;
+import com.github.mcp.MCPPlugin;
+import com.github.mcp.MCPExtension;
+import com.github.mcp.tasks.ReobfuscateJar;
+import com.github.mcp.tasks.GenerateSRG;
 import org.gradle.api.file.RegularFile;
 import org.gradle.api.provider.Provider;
-import net.minecraftforge.gradle.common.tasks.DownloadAssets;
-import net.minecraftforge.gradle.common.tasks.ApplyMappings;
-import net.minecraftforge.gradle.common.tasks.ExtractNatives;
-import net.minecraftforge.gradle.common.util.Utils;
-import net.minecraftforge.gradle.common.util.MavenArtifactDownloader;
-import net.minecraftforge.gradle.common.util.VersionJson;
+import com.github.mcp.tasks.DownloadAssets;
+import com.github.mcp.tasks.ApplyMappings;
+import com.github.mcp.tasks.ExtractNatives;
+import com.github.mcp.util.Utils;
+import com.github.mcp.util.MavenArtifactDownloader;
+import com.github.mcp.util.VersionJson;
 import org.gradle.api.*;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.tasks.*;
@@ -23,12 +21,9 @@ import org.gradle.api.tasks.bundling.Jar;
 import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.jvm.toolchain.*;
 
-/** ForgeGradle is an implementation dependency and is applied unconditionally. */
+/** mcp-gradle is an implementation dependency and runs in the game project. */
 public class PatchgenPlugin implements Plugin<Project> {
     @Override public void apply(Project project) {
-        Project parent=project.findProject(PatchgenSettingsPlugin.MCP_PROJECT);
-        if(parent==null)throw new GradleException("Apply 'patchgen.settings' in settings.gradle before applying 'patchgen'.");
-        if(parent==project)throw new GradleException("Apply patchgen to the game project, not the MCP parent.");
         var ext=project.getExtensions().create("patchgen",PatchgenExtension.class);
         ext.getPipeline().convention("joined");ext.getMappingChannel().convention("official");
         ext.getMappingVersion().convention(ext.getMinecraftVersion());ext.getJavaVersion().convention(21);
@@ -41,16 +36,17 @@ public class PatchgenPlugin implements Plugin<Project> {
         ext.getClientMainClass().convention("net.minecraft.client.main.Main");ext.getServerMainClass().convention("net.minecraft.server.Main");
         ext.getOutputArchive().convention(project.getLayout().getBuildDirectory().file("patchgen/patches.jar"));
 
-        // Validate before ForgeGradle's afterEvaluate callback reads these properties.
+        // Validate before mcp-gradle's afterEvaluate callback reads these properties.
         project.afterEvaluate(p->{
             if(!ext.getMinecraftVersion().isPresent()||!ext.getMcpConfig().isPresent())
                 throw new GradleException("patchgen.minecraftVersion and patchgen.mcpConfig must be configured.");
         });
-        parent.getPluginManager().apply(MCPPlugin.class);
-        var mcp=parent.getExtensions().getByType(MCPExtension.class);
+        project.getPluginManager().apply(MCPPlugin.class);
+        var mcp=project.getExtensions().getByType(MCPExtension.class);
+        mcp.getMinecraftVersion().set(ext.getMinecraftVersion());
         mcp.setConfig(ext.getMcpConfig());mcp.getPipeline().set(ext.getPipeline());
-        parent.getExtensions().getByType(JavaPluginExtension.class).getToolchain().getLanguageVersion().set(ext.getJavaVersion().map(JavaLanguageVersion::of));
-        project.getPluginManager().apply(PatcherPlugin.class);
+        mcp.getSourcesDirectory().set(ext.getSourcesDirectory());
+        mcp.getMappingChannel().set(ext.getMappingChannel());mcp.getMappingVersion().set(ext.getMappingVersion());
         ext.getBaseJar().convention(project.getLayout().file(ext.getMinecraftVersion().map(version->{
             File client=MavenArtifactDownloader.generate(project,"net.minecraft:client:"+version,true);
             if(client==null||!client.isFile())
@@ -64,11 +60,6 @@ public class PatchgenPlugin implements Plugin<Project> {
                 return client;
             })))));
         project.getPluginManager().apply("idea");
-        var patcher=project.getExtensions().getByType(PatcherExtension.class);
-        patcher.getParent().set(parent);patcher.getMcVersion().set(ext.getMinecraftVersion());
-        patcher.getPatchedSrc().set(ext.getSourcesDirectory());
-        patcher.getMappingChannel().set(ext.getMappingChannel());patcher.getMappingVersion().set(ext.getMappingVersion());
-        project.evaluationDependsOn(parent.getPath());
         project.getExtensions().getByType(JavaPluginExtension.class).getToolchain().getLanguageVersion().set(ext.getJavaVersion().map(JavaLanguageVersion::of));
         project.getTasks().withType(JavaCompile.class).configureEach(task->{
             task.getOptions().setEncoding("UTF-8");task.getOptions().setFork(true);task.getOptions().getForkOptions().setMemoryMaximumSize("6g");

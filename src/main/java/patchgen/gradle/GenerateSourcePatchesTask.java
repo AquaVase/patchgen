@@ -5,7 +5,9 @@ import org.gradle.api.DefaultTask;
 import org.gradle.api.file.*;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.*;
+import org.gradle.work.DisableCachingByDefault;
 
+@DisableCachingByDefault(because = "Updates user-owned patch files while preserving unrelated files in the output directory.")
 public abstract class GenerateSourcePatchesTask extends DefaultTask {
     public GenerateSourcePatchesTask() { getIgnoreIndentation().convention(false); }
     @InputFile @PathSensitive(PathSensitivity.NONE) public abstract RegularFileProperty getBaseSources();

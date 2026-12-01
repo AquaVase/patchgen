@@ -14,8 +14,10 @@ public class PatchgenPluginTest {
     @Before public void fixture() throws Exception {
         project=temp.newFolder("game project with spaces").toPath();
         Files.writeString(project.resolve("settings.gradle"),"plugins { id 'patchgen.settings' }; rootProject.name='game'\n");
+        Files.writeString(project.resolve("fixture-version.json"),"{\"assetIndex\":{\"id\":\"fixture\"}}");
         Files.writeString(project.resolve("build.gradle"),"""
             plugins { id 'patchgen' }
+            tasks.named('downloadMCMeta') { output = file('fixture-version.json'); enabled = false }
             patchgen {
                 minecraftVersion = '26.2'
                 mcpConfig = '26.2-20260616.103818'
@@ -23,14 +25,20 @@ public class PatchgenPluginTest {
             }
             tasks.register('inspectPatchgen') {
                 doLast {
-                    assert plugins.hasPlugin('net.minecraftforge.gradle.patcher')
-                    assert project(':patchgenMinecraft').plugins.hasPlugin('net.minecraftforge.gradle.mcp')
-                    assert patcher.parent.get() == project(':patchgenMinecraft')
-                    assert patcher.mcVersion.get() == patchgen.minecraftVersion.get()
-                    assert patcher.patchedSrc.get().asFile == file('src/main/java')
+                    assert plugins.hasPlugin('mcp')
+                    assert allprojects.size() == 1
+                    assert extensions.findByName('patcher') == null
+                    assert mcp.minecraftVersion.get() == patchgen.minecraftVersion.get()
+                    assert mcp.config.get().version == patchgen.mcpConfig.get()
+                    assert mcp.sourcesDirectory.get().asFile == patchgen.sourcesDirectory.get().asFile
+                    assert mcp.pipeline.get() == patchgen.pipeline.get()
+                    assert mcp.mappingChannel.get() == patchgen.mappingChannel.get()
+                    assert mcp.mappingVersion.get() == patchgen.mappingVersion.get()
+                    assert tasks.setupMCP.pipeline.get() == patchgen.pipeline.get()
+                    try { Class.forName('net.minecraftforge.gradle.patcher.PatcherPlugin'); assert false }
+                    catch (ClassNotFoundException expected) {}
                     assert tasks.runClient instanceof JavaExec
-                    assert !tasks.names.contains('setupMcp')
-                    println 'FORGEGRADLE_REQUIRED_AND_SAME_BUILD'
+                    println 'MCP_GRADLE_REQUIRED_AND_SAME_PROJECT'
                 }
             }
             """);
@@ -39,18 +47,19 @@ public class PatchgenPluginTest {
     }
 
     GradleRunner runner(String...arguments) {
-        var args=new ArrayList<>(List.of(arguments));args.addAll(List.of("--stacktrace","--max-workers=2","-Dorg.gradle.jvmargs=-Xmx768m"));
+        var args=new ArrayList<>(List.of(arguments));args.addAll(List.of("--stacktrace","--max-workers=2","-Dorg.gradle.jvmargs=-Xmx768m","-Dcom.github.mcp.check.certs=false"));
         return GradleRunner.create().withProjectDir(project.toFile()).withArguments(args).withPluginClasspath();
     }
 
     @Test public void hardDependencyIsAppliedAndGameRunsInSameBuild() {
-        assertTrue(runner("inspectPatchgen").build().getOutput().contains("FORGEGRADLE_REQUIRED_AND_SAME_BUILD"));
+        assertTrue(runner("inspectPatchgen").build().getOutput().contains("MCP_GRADLE_REQUIRED_AND_SAME_PROJECT"));
+        assertFalse(Files.exists(project.resolve(".patchgen/minecraft")));
         assertFalse(Files.exists(project.resolve("dev/MCP-Reborn")));
     }
 
     @Test public void secondMinecraftVersionIsConfigurationNotPluginCode() throws Exception {
         Path build=project.resolve("build.gradle");Files.writeString(build,Files.readString(build).replace("26.2-20260616.103818","1.21.1-20240808.132146").replace("26.2","1.21.1").replace("javaVersion = 25","javaVersion = 21"));
-        assertTrue(runner("inspectPatchgen").build().getOutput().contains("FORGEGRADLE_REQUIRED_AND_SAME_BUILD"));
+        assertTrue(runner("inspectPatchgen").build().getOutput().contains("MCP_GRADLE_REQUIRED_AND_SAME_PROJECT"));
     }
 
     @Test public void setupAndRunUseLibraryWithoutExtractingSources() {
@@ -107,7 +116,7 @@ public class PatchgenPluginTest {
             """);
         Files.writeString(project.resolve("build.gradle"),"""
 
-            abstract class FixtureDownloadAssets extends net.minecraftforge.gradle.common.tasks.DownloadAssets {
+            abstract class FixtureDownloadAssets extends com.github.mcp.tasks.DownloadAssets {
                 @Override File getOutput() { return project.file('fixture-assets') }
             }
             tasks.replace('downloadAssets', FixtureDownloadAssets).configure {
@@ -359,9 +368,9 @@ public class PatchgenPluginTest {
         assertNull(result.task(":remapNotchTarget"));assertNull(result.task(":remapSrgTarget"));
     }
 
-    @Test public void missingSettingsPluginFailsClearly() throws Exception {
+    @Test public void settingsPluginIsOptional() throws Exception {
         Files.writeString(project.resolve("settings.gradle"),"rootProject.name='game'");
-        assertTrue(runner("help").buildAndFail().getOutput().contains("Apply 'patchgen.settings'"));
+        assertTrue(runner("inspectPatchgen").build().getOutput().contains("MCP_GRADLE_REQUIRED_AND_SAME_PROJECT"));
     }
 
     @Test public void missingRequiredVersionFailsClearly() throws Exception {

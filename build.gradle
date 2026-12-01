@@ -6,13 +6,17 @@ group = 'patchgen'
 version = '0.3.0'
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
 repositories {
+    maven {
+        url = 'https://jitpack.io'
+        content { includeGroup 'com.github.AquaVase.mcp-gradle' }
+    }
     maven { url = 'https://maven.creeperhost.net' }
     maven { url = 'https://maven.minecraftforge.net' }
     mavenCentral()
     gradlePluginPortal()
 }
 dependencies {
-    implementation 'net.minecraftforge.gradle:ForgeGradle:6.0.54'
+    implementation 'com.github.AquaVase.mcp-gradle:MCP:351a357fba'
     implementation 'com.nothome:javaxdelta:2.0.1'
     implementation 'com.cloudbees:diff4j:1.3'
     testImplementation gradleTestKit()
@@ -24,18 +28,19 @@ gradlePlugin {
             id = 'patchgen'
             implementationClass = 'patchgen.gradle.PatchgenPlugin'
             displayName = 'patchgen'
-            description = 'ForgeGradle based Minecraft source development and GDIFF archive patches.'
+            description = 'mcp-gradle based Minecraft source development and GDIFF archive patches.'
         }
         patchgenSettings {
             id = 'patchgen.settings'
             implementationClass = 'patchgen.gradle.PatchgenSettingsPlugin'
             displayName = 'patchgen settings'
-            description = 'Registers the ForgeGradle MCP parent in the same build.'
+            description = 'Compatibility settings entry point; mcp-gradle runs in the game project.'
         }
     }
 }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 tasks.withType(Test).configureEach {
+    useJUnit()
     maxParallelForks = 1
     environment 'JAVA_TOOL_OPTIONS', '-Djdk.net.unixdomain.tmpdir=C:/nonexistent-codex-uds'
     systemProperty 'patchgen.testJavaHomes', providers.gradleProperty('org.gradle.java.installations.paths').getOrElse('')

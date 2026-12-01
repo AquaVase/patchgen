@@ -5,8 +5,10 @@ import java.nio.file.*;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.file.*;
 import org.gradle.api.tasks.*;
+import org.gradle.work.DisableCachingByDefault;
 
 /** Copy user overlays without modifying the Minecraft dependency. */
+@DisableCachingByDefault(because = "Overlays files into user-owned source and resource directories.")
 public abstract class SyncSourcesTask extends DefaultTask {
     @InputFiles @PathSensitive(PathSensitivity.RELATIVE) public abstract ConfigurableFileCollection getSourceOverlays();
     @InputFiles @PathSensitive(PathSensitivity.RELATIVE) public abstract ConfigurableFileCollection getResourceOverlays();

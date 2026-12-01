@@ -1,8 +1,10 @@
 # patchgen
 
-A Gradle plugin for setting up an MCP workspace and developing binary patches based on ForgeGradle.
+A Gradle plugin for setting up an MCP workspace and developing binary patches based on [mcp-gradle](https://github.com/AquaVase/mcp-gradle).
 
 ## Usage
+
+Requires Gradle 9.0 or newer (the wrapper uses 9.9.1) and JDK 21 to build patchgen. The game uses the configured `javaVersion` toolchain. The mcp-gradle dependency is pinned to commit `351a357fba` from JitPack.
 
 In `settings.gradle`:
 
@@ -10,15 +12,20 @@ In `settings.gradle`:
 pluginManagement {
     includeBuild('../patchgen')
     repositories {
+        maven {
+            url = 'https://jitpack.io'
+            content { includeGroup 'com.github.AquaVase.mcp-gradle' }
+        }
         maven { url = 'https://maven.creeperhost.net' }
         maven { url = 'https://maven.minecraftforge.net' }
         mavenCentral()
         gradlePluginPortal()
     }
 }
-plugins { id 'patchgen.settings' }
 rootProject.name = 'MyProject'
 ```
+
+The MCP pipeline runs directly in the game project. `patchgen.settings` is optional and remains available as a compatibility entry point; it no longer creates a `:patchgenMinecraft` subproject. Existing builds can remove the settings plugin declaration.
 
 In `build.gradle`:
 
@@ -55,7 +62,7 @@ You can use `-Porg.gradle.java.installations.paths=...` to specify the JDK path.
 
 Run `./gradlew setupWorkspace` the first time, then refresh the Gradle project in your IDE. Minecraft is a separate compile/runtime dependency with a matching sources JAR for navigation and completion. Write your own code in `src/main/java` and run `./gradlew runClient`. User output precedes the Minecraft library on the runtime classpath, allowing classes with matching package and class names to override library classes.
 
-The library is compiled from ForgeGradle's mapped MCP source archive and stored under `.patchgen/library/`, which must not be committed. Setup and normal compilation do not extract Minecraft sources into `src/main/java`; library generation is incremental and is also wired into compilation. Existing Minecraft sources from an older setup are not deleted automatically: move or remove unmodified generated files yourself, preserving your edits. The low-level ForgeGradle `extractMapped` task still explicitly extracts sources if invoked.
+The library is compiled from mcp-gradle's mapped MCP source archive and stored under `.patchgen/library/`, which must not be committed. Setup and normal compilation do not extract Minecraft sources into `src/main/java`; library generation is incremental and is also wired into compilation. Existing Minecraft sources from an older setup are not deleted automatically: move or remove unmodified generated files yourself, preserving your edits. The low-level mcp-gradle `extractMapped` task still explicitly extracts sources if invoked.
 
 The project's `jar` still contains user output only; merging a complete Minecraft target archive is not automatic. For a complete binary-patch target, configure `modifiedJar` explicitly. Dual Notch/SRG mode remaps that development-named JAR into both namespaces before encoding.
 
@@ -92,7 +99,7 @@ Copy only Minecraft classes you want to edit from the attached MCP sources into 
 ./gradlew restoreSourceFromPatches
 ```
 
-Both tasks obtain their baseline from ForgeGradle's `srg2mcp` output automatically, without compiling Minecraft or extracting its complete source tree. Source patches use diff4j 1.3 to generate unified diffs with three context lines, UTF-8 and LF line endings. Restoration validates paths, hunk ranges and exact context before writing any files. File-final newline differences are preserved; CRLF/CR line endings are normalized to LF.
+Both tasks obtain their baseline from mcp-gradle's `srg2mcp` output automatically, without compiling Minecraft or extracting its complete source tree. Source patches use diff4j 1.3 to generate unified diffs with three context lines, UTF-8 and LF line endings. Restoration validates paths, hunk ranges and exact context before writing any files. File-final newline differences are preserved; CRLF/CR line endings are normalized to LF.
 
 If recovered sources use different indentation from MCP, enable `patchgen.ignoreSourceIndentation = true` before running `genSourcePatches`. Matched lines that differ only in leading spaces/tabs then use the baseline's indentation, removing formatting-only changes from the patches. New and changed lines retain their own text, and working sources are not rewritten. Restored unchanged lines consequently use MCP indentation rather than reproducing the original workspace's indentation. Exact patch-context checks and round-trip verification remain enabled. Trailing whitespace, spaces inside code/string literals, annotations, modifiers, and parameter names are not ignored. Files containing Java text-block delimiters (`"""`) retain exact indentation, since indentation can affect string values.
 
@@ -119,11 +126,11 @@ patchgen {
 | `sourcePatchesDirectory` | `patches`; input/output directory for the source-patch tasks |
 | `ignoreSourceIndentation` | `false`; optionally omit differences consisting only of leading spaces/tabs on matched source lines |
 | `clientMainClass`, `serverMainClass` | `net.minecraft.client.main.Main`, `net.minecraft.server.Main` |
-| `baseJar` | Patch baseline JAR; defaults to the original Minecraft client JAR resolved and cached by ForgeGradle for `minecraftVersion` |
+| `baseJar` | Patch baseline JAR; defaults to the original Minecraft client JAR resolved and cached by mcp-gradle for `minecraftVersion` |
 | `modifiedJar` | The output of this project's `jar`; supports task providers. In dual mode this is the development-named input to both remapping tasks |
 | `notchModifiedJar` | Notch-named target override; defaults to `modifiedJar` in single mode, or its remapped Notch output in dual mode |
 | `srgModifiedJar` | SRG-named target override; defaults to the SRG-remapped `modifiedJar` when dual mode is enabled |
-| `srgBaseJar` | Defaults to ForgeGradle's `net.minecraft:client:<mcpConfig>:srg` when dual mode is enabled |
+| `srgBaseJar` | Defaults to mcp-gradle's `net.minecraft:client:<mcpConfig>:srg` when dual mode is enabled |
 | `outputArchive` | `build/patchgen/patches.jar` |
 | `inputArchive` | Optional; an existing patch archive. When generating, its restore entries are preserved and the selected targets are overwritten |
 | `patchRoot` | `patch/`; archive-internal directory containing `.xdelta` and `.md5` entries. Empty places them at the archive root |
@@ -146,7 +153,7 @@ patchgen {
 
 Run `./gradlew generatePatches` to create both sets of patches in one archive. A non-empty `srgPrefix` enables dual mode; both namespace prefixes must then be non-empty and must not overlap. Trailing slashes are added automatically. The old `archivePrefix` configuration must be renamed to `notchPrefix`.
 
-For obfuscated Minecraft versions, `remapNotchTarget` and `remapSrgTarget` use ForgeGradle's `createMcp2Obf` and `createMcp2Srg` mappings to transform `modifiedJar`, including bytecode references. For Minecraft versions that ForgeGradle identifies as unobfuscated, both targets use the development output directly and `srgBaseJar` defaults to `baseJar`, since a separate SRG client artifact is not available. The SRG baseline is resolved lazily only when SRG mode is enabled. Explicit `notchModifiedJar`, `srgModifiedJar`, and `srgBaseJar` values override these defaults, so already-remapped external targets do not run the corresponding remapping tasks. Single-namespace mode retains the existing behavior: `modifiedJar` is assumed to already use its baseline's naming; it is not automatically remapped.
+For obfuscated Minecraft versions, `remapNotchTarget` and `remapSrgTarget` use mcp-gradle's `createMcp2Obf` and `createMcp2Srg` mappings to transform `modifiedJar`, including bytecode references. For Minecraft versions that mcp-gradle identifies as unobfuscated, both targets use the development output directly and `srgBaseJar` defaults to `baseJar`, since a separate SRG client artifact is not available. The SRG baseline is resolved lazily only when SRG mode is enabled. Explicit `notchModifiedJar`, `srgModifiedJar`, and `srgBaseJar` values override these defaults, so already-remapped external targets do not run the corresponding remapping tasks. Single-namespace mode retains the existing behavior: `modifiedJar` is assumed to already use its baseline's naming; it is not automatically remapped.
 
 For example, the output can contain:
 

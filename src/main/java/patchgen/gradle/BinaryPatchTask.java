@@ -6,7 +6,9 @@ import org.gradle.api.DefaultTask;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.*;
 import org.gradle.api.tasks.*;
+import org.gradle.work.DisableCachingByDefault;
 
+@DisableCachingByDefault(because = "Build cache support for archive patch generation and restoration has not been evaluated.")
 public abstract class BinaryPatchTask extends DefaultTask {
     @InputFile @PathSensitive(PathSensitivity.NONE) public abstract RegularFileProperty getBaseJar();
     @Optional @InputFile @PathSensitive(PathSensitivity.NONE) public abstract RegularFileProperty getModifiedJar();

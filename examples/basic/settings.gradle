@@ -1,11 +1,14 @@
 pluginManagement {
     includeBuild('../..')
     repositories {
+        maven {
+            url = 'https://jitpack.io'
+            content { includeGroup 'com.github.AquaVase.mcp-gradle' }
+        }
         maven { url = 'https://maven.creeperhost.net' }
         maven { url = 'https://maven.minecraftforge.net' }
         mavenCentral()
         gradlePluginPortal()
     }
 }
-plugins { id 'patchgen.settings' }
 rootProject.name = 'patchgen-example'

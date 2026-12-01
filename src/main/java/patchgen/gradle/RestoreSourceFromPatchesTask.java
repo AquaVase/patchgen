@@ -4,7 +4,9 @@ import java.io.IOException;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.file.*;
 import org.gradle.api.tasks.*;
+import org.gradle.work.DisableCachingByDefault;
 
+@DisableCachingByDefault(because = "Explicitly restores user-owned sources and must observe local edits on every invocation.")
 public abstract class RestoreSourceFromPatchesTask extends DefaultTask {
     public RestoreSourceFromPatchesTask() {
         // This explicit editing operation must notice manual edits to restored files.
